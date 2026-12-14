@@ -700,10 +700,7 @@ impl Repository {
         }
         untracked.sort();
         untracked.dedup();
-        for path in &untracked {
-            let full = self.safe_join(path)?;
-            std::fs::remove_file(&full).map_err(|e| GitError::new(crate::trf!("{path} 를 지우지 못했습니다: {e}", "Couldn't delete {path}: {e}")))?;
-        }
+        self.remove_untracked(&untracked)?;
         added.sort();
         added.dedup();
         if !added.is_empty() {
@@ -764,14 +761,26 @@ impl Repository {
         }
         untracked.sort();
         untracked.dedup();
-        for path in &untracked {
-            let full = self.safe_join(path)?;
-            std::fs::remove_file(&full).map_err(|e| GitError::new(crate::trf!("{path} 를 지우지 못했습니다: {e}", "Couldn't delete {path}: {e}")))?;
-        }
+        self.remove_untracked(&untracked)?;
         tracked.sort();
         tracked.dedup();
         if !tracked.is_empty() {
             self.run_paths(&["restore", "--worktree"], &tracked)?;
+        }
+        Ok(())
+    }
+
+    /// 새 파일(untracked)을 지운다. 폴더로 보이는 항목은 건너뛴다.
+    /// `--untracked-files=all` 에서 폴더(`x/`)로 나오는 것은 안에 저장소(다른 worktree·clone)가 있을 때뿐이다.
+    /// `git clean` 처럼 그 저장소는 지우지 않는다 — 그 안의 커밋 안 한 작업까지 날아간다.
+    fn remove_untracked(&self, paths: &[String]) -> Result<()> {
+        for path in paths {
+            let full = self.safe_join(path)?;
+            // 링크는 따라가지 않는다: 폴더를 가리키는 링크는 링크만 지운다.
+            if std::fs::symlink_metadata(&full).is_ok_and(|m| m.is_dir()) {
+                continue;
+            }
+            std::fs::remove_file(&full).map_err(|e| GitError::new(crate::trf!("{path} 를 지우지 못했습니다: {e}", "Couldn't delete {path}: {e}")))?;
         }
         Ok(())
     }

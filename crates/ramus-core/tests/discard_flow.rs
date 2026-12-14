@@ -75,3 +75,39 @@ fn full_discard_resets_staged_and_worktree() {
     let st = repo.status().unwrap();
     assert!(st.staged.is_empty() && st.unstaged.is_empty());
 }
+
+/// 레포지토리 안에 다른 worktree(예: .claude/worktrees/x)가 있으면 status 는 그 폴더를 `x/` 한 줄로 보인다.
+/// 버리기는 `git clean` 처럼 그 저장소를 건드리지 않고 나머지만 버린다(그 안의 커밋 안 한 작업을 지우지 않는다).
+fn repo_with_nested_worktree() -> (tempfile::TempDir, Repository, Vec<String>) {
+    let (dir, repo) = repo_with(&[("a.txt", "a\n")]);
+    std::fs::write(dir.path().join("a.txt"), "changed\n").unwrap();
+    std::fs::write(dir.path().join("new.txt"), "new\n").unwrap();
+    git(dir.path(), &["worktree", "add", "-q", ".claude/worktrees/w", "-b", "w"]);
+    std::fs::write(dir.path().join(".claude/worktrees/w/dirty.txt"), "wip\n").unwrap();
+    let st = repo.status().unwrap();
+    let paths: Vec<String> = st.unstaged.iter().chain(st.staged.iter()).map(|e| e.path.clone()).collect();
+    assert!(paths.iter().any(|p| p.starts_with(".claude/worktrees/w")), "{paths:?}");
+    (dir, repo, paths)
+}
+
+#[test]
+fn full_discard_skips_nested_worktree() {
+    let (dir, repo, paths) = repo_with_nested_worktree();
+
+    repo.discard(&paths).unwrap();
+
+    assert_eq!(read(dir.path(), "a.txt"), "a\n");
+    assert!(!dir.path().join("new.txt").exists());
+    assert_eq!(read(dir.path(), ".claude/worktrees/w/dirty.txt"), "wip\n");
+}
+
+#[test]
+fn worktree_discard_skips_nested_worktree() {
+    let (dir, repo, paths) = repo_with_nested_worktree();
+
+    repo.discard_worktree(&paths).unwrap();
+
+    assert_eq!(read(dir.path(), "a.txt"), "a\n");
+    assert!(!dir.path().join("new.txt").exists());
+    assert_eq!(read(dir.path(), ".claude/worktrees/w/dirty.txt"), "wip\n");
+}
