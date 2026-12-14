@@ -48,11 +48,22 @@ export function viewSwitch(view, onChange, large = false) {
     el('button', { class: view === 'tree' ? 'on' : '', 'data-tip': t('폴더 구조로 봅니다.'), onclick: () => onChange('tree') }, icon('fileTree', 13), el('span', { class: 'seg-text', text: t('트리') })));
 }
 
+/**
+ * 트리·목록 줄에 보일 이름. 레포지토리 안의 다른 worktree·저장소는 status 에 `w/` 처럼 `/` 로 끝나는 한 줄로 오는데,
+ * 그대로 끝 조각을 자르면 빈 이름이 된다 — 폴더 이름에 `/` 를 붙여 보인다.
+ */
+export function entryName(path) {
+  const dir = path.endsWith('/');
+  const name = splitPath(dir ? path.slice(0, -1) : path).name;
+  return dir ? `${name}/` : name;
+}
+
 /** 파일들을 폴더 트리로: 폴더 먼저·이름순. 하위 폴더 하나뿐인 폴더도 합치지 않고 단계마다 한 줄이다(원본 1.2.0, GitKraken 과 같다). */
 export function buildTree(entries) {
   const root = { name: '', path: '', folders: new Map(), files: [] };
   for (const entry of entries) {
-    const parts = entry.path.split('/');
+    // `w/`(안에 저장소가 있는 폴더)는 폴더 w 가 아니라 그 부모 아래의 한 줄이다.
+    const parts = entry.path.replace(/\/$/, '').split('/');
     let node = root;
     for (let i = 0; i < parts.length - 1; i++) {
       const name = parts[i];
@@ -296,7 +307,7 @@ export function fileList(opts) {
     eyeButton(entry.path, hidden),
     // 툴팁은 상태 그림·아이콘에만 단다(원본과 같다 — 줄 전체에 달면 아래 줄을 덮는다).
     el('span', { class: 'file-badges' }, stateIcon(entry.state), fileIcon(entry.path)),
-    el('span', { class: 'file-name', text: showDir ? entry.path : splitPath(entry.path).name }),
+    el('span', { class: 'file-name', text: showDir ? entry.path : entryName(entry.path) }),
     entry.originalPath ? el('span', { class: 'file-orig', text: `← ${entry.originalPath}` }) : null,
     entry.note ? el('span', { class: 'file-note', text: entry.note }) : null,
     action ? el('button', { class: `row-action ${action.kind}`, text: action.label, onclick: () => (action.run ?? opts.rowAction.run)(entry) }) : null);

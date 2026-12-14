@@ -48,6 +48,7 @@ Cloudflare Workers(이 저장소에 GitHub 연결)가 main 에 커밋이 올라�
 cargo test
 node tests/ui/syntax.test.mjs     # 문법 색(원본 GitTextEditorTests 의 Tokenize 시험)
 node tests/ui/hidden.test.mjs     # 변경 목록 숨기기 규칙
+node tests/ui/files.test.mjs      # 변경 목록 폴더 트리
 node tests/ui/changelog.test.mjs  # ChangeLog.md 맨 위 버전이 Cargo.toml 과 같은지
 node tests/ui/update-manifest.test.mjs  # 업데이트 매니페스트 만들기
 cargo run -p ramus-app
