@@ -43,6 +43,7 @@ jobs:
       - run: node tests/ui/repocache.test.mjs
       - run: node tests/ui/hidden.test.mjs
       - run: node tests/ui/files.test.mjs
+      - run: node tests/ui/merge.test.mjs
       - run: node tests/ui/changelog.test.mjs
       - run: node tests/ui/i18n.test.mjs
       - run: node tests/ui/update-manifest.test.mjs

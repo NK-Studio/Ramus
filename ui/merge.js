@@ -13,6 +13,8 @@ import { confirmDialog } from './dialogs.js';
 const t = scoped('merge');
 
 const ROW = 18;
+/** 보이는 줄 위아래로 더 그려 두는 줄 수(빠르게 굴려도 빈칸이 덜 보이게). */
+const OVERSCAN = 20;
 const SIDE_NAMES = {
   merge: [t('현재 브랜치'), t('병합해 오는')],
   cherryPick: [t('현재 브랜치'), t('가져오는 커밋')],
@@ -49,6 +51,77 @@ export function buildOutput(file, choices, keepUndecided = true) {
   return lines.join('\n') + (file.endsWithNewline && lines.length ? '\n' : '');
 }
 
+// ── 줄 모델. 칸은 보이는 줄만 그리므로(가상 목록) 줄 번호·덩어리 범위·자리 표시를 여기서 미리 정한다. ──
+// 줄 하나: { text, number?, side, conflict(-1 = 공통), line?(그 쪽 덩어리 안 번호), check?, placeholder?, unresolved? }
+
+/** A·B 칸의 줄과 충돌 덩어리마다의 [start, end) 행 범위. 줄 번호는 그 쪽 판의 줄 번호(원본 BuildSideRows). */
+export function paneRows(file, choices, side) {
+  const rows = [];
+  const blocks = [];
+  let number = 1;
+  let k = 0;
+  for (const segment of file.segments) {
+    if (segment.kind === 'common') {
+      for (const line of segment.lines) rows.push({ text: line, number: number++, side, conflict: -1 });
+      continue;
+    }
+    const index = k++;
+    const choice = choices[index];
+    const lines = segment[side];
+    const chosen = choice.order.includes(side);
+    const start = rows.length;
+    // 이 쪽은 그 자리를 비웠다(지웠다). 고르면 "아무것도 넣지 않음" 이다.
+    if (!lines.length) rows.push({ text: t('(이 쪽은 이 줄들을 지웠습니다)'), side: chosen ? side : null, conflict: index, placeholder: true });
+    lines.forEach((line, i) => rows.push({ text: line, number: number++, side, conflict: index, line: i, check: chosen && choice[side][i] }));
+    blocks.push({ conflict: index, start, end: rows.length });
+  }
+  return { rows, blocks };
+}
+
+/** 출력 칸의 줄. 고르지 않은 자리에 안내 줄, 지운 쪽을 고른 자리에 빈 자리 표시(원본 BuildOutputRows). */
+export function outputRows(file, choices) {
+  const rows = [];
+  let number = 1;
+  let k = 0;
+  for (const segment of file.segments) {
+    if (segment.kind === 'common') {
+      for (const line of segment.lines) rows.push({ text: line, number: number++, conflict: -1 });
+      continue;
+    }
+    const index = k++;
+    const choice = choices[index];
+    if (!decided(choice)) {
+      rows.push({ text: t('── 충돌 {n}: 위에서 A 나 B 를 고르세요 ──', { n: index + 1 }), conflict: index, placeholder: true, unresolved: true });
+      continue;
+    }
+    let any = false;
+    for (const side of choice.order) {
+      segment[side].forEach((line, i) => {
+        if (!choice[side][i]) return;
+        any = true;
+        rows.push({ text: line, number: number++, side, conflict: index, check: true });
+      });
+    }
+    if (!any) rows.push({ text: t('(지운 쪽을 골라 이 자리는 비웁니다)'), side: choice.order[0], conflict: index, placeholder: true });
+  }
+  return rows;
+}
+
+/** 글자 수(탭은 4칸)로 가장 길어 보이는 줄. 없으면 -1. */
+function longestRow(rows) {
+  let best = -1;
+  let bestLength = 0;
+  rows.forEach((r, i) => {
+    let length = r.text.length;
+    for (let k = r.text.indexOf('\t'); k >= 0; k = r.text.indexOf('\t', k + 1)) length += 3;
+    if (length > bestLength) {
+      best = i;
+      bestLength = length;
+    }
+  });
+  return best;
+}
+
 /** 세 상태 체크(모두 · 일부(−) · 없음). 원본 Toggle(showMixedValue). */
 function triCheck(stateValue, onClick, tip) {
   return el('button', { class: `tri-check ${stateValue}`, 'data-tip': tip, onclick: (e) => { e.stopPropagation(); onClick(); } },
@@ -57,8 +130,13 @@ function triCheck(stateValue, onClick, tip) {
 
 export function createMergeView(container) {
   let state = null;
+  /** 목록마다 잰 가장 넓은 줄 폭(px). 줄어들지는 않고, 파일을 새로 열면 지운다. */
+  let widths = {};
+  // 칸 크기가 바뀌면(창·경계 끌기·오른쪽 목록 접기) 보이는 줄 수가 달라진다.
+  const resizer = typeof ResizeObserver === 'function' ? new ResizeObserver((records) => { for (const r of records) r.target.paint?.(); }) : null;
 
   async function open(path, api) {
+    widths = {};
     state = { path, api, doc: null, choices: [], manual: false, manualText: '', current: 0, error: null, ratio: api.prefs?.get('merge.ratio') ?? 0.5, imageChoice: null, images: null };
     render();
     try {
@@ -75,6 +153,7 @@ export function createMergeView(container) {
 
   function close() {
     state = null;
+    resizer?.disconnect();
     container.replaceChildren();
   }
 
@@ -133,7 +212,7 @@ export function createMergeView(container) {
   }
 
   /** 줄 하나: [덩어리 체크 칸] [번호] [줄 체크] [글]. 색 띠·왼쪽 막대는 몸통에만(원본 merge-row). */
-  function row({ text, number, side, conflict = -1, check = null, placeholder = false, unresolved = false, gutter = true, onClick }) {
+  function row({ text, number, side, conflict = -1, check = null, placeholder = false, unresolved = false }, { gutter = true, onClick } = {}) {
     const tinted = conflict >= 0 && side && !unresolved;
     return el('div', {
       class: `mrow${tinted ? ` m-${side}` : ''}${conflict >= 0 && conflict === state.current ? ' current' : ''}${placeholder ? ' placeholder' : ''}${unresolved ? ' unresolved' : ''}${onClick ? ' clickable' : ''}`,
@@ -147,38 +226,76 @@ export function createMergeView(container) {
       el('span', { class: 'mtx', text })));
   }
 
-  /** A·B 칸. 줄 번호는 그 쪽 판의 줄 번호(원본 BuildSideRows). */
+  /**
+   * 가상 목록: 줄이 수천 개여도 보이는 줄(과 위아래 여유)만 그린다(diff.js 와 같은 방식). 줄 높이는 ROW 로 고정이다.
+   * blocks 를 주면 덩어리 체크를 덩어리 가운데 높이에 따로 놓는다. 줄은 절대 위치라 폭을 재어 --row-w 로 맞춘다(긴 줄의 바탕색이 끊기지 않게).
+   */
+  function virtualList(key, className, rows, makeRow, blocks = [], makeCheck = null) {
+    const sizer = el('div', { class: 'mrows', style: { height: `${rows.length * ROW}px` } });
+    const host = el('div', { class: className, 'data-list': key }, sizer);
+    if (widths[key]) sizer.style.setProperty('--row-w', `${widths[key]}px`);
+    let lastRange = '';
+    const fit = (nodes) => {
+      let widest = widths[key] ?? 0;
+      for (const node of nodes) widest = Math.max(widest, node.scrollWidth);
+      if (widest <= (widths[key] ?? 0)) return;
+      widths[key] = Math.ceil(widest);
+      sizer.style.setProperty('--row-w', `${widths[key]}px`);
+    };
+    host.rows = rows;
+    host.paint = (force = false) => {
+      const top = host.scrollTop;
+      const first = Math.max(0, Math.floor(top / ROW) - OVERSCAN);
+      const last = Math.min(rows.length, Math.ceil((top + host.clientHeight) / ROW) + OVERSCAN);
+      const range = `${first}:${last}`;
+      if (!force && range === lastRange) return;
+      lastRange = range;
+      const nodes = [];
+      for (let r = first; r < last; r++) {
+        const node = makeRow(rows[r]);
+        node.style.top = `${r * ROW}px`;
+        nodes.push(node);
+      }
+      const checks = [];
+      if (makeCheck) {
+        for (const block of blocks) {
+          const middle = (block.start + block.end) / 2;
+          if (middle < first || middle > last) continue;
+          const check = makeCheck(block);
+          check.style.top = `${middle * ROW}px`;
+          checks.push(check);
+        }
+      }
+      // 처음 그릴 때 가장 길어 보이는 줄(탭은 4칸)도 함께 재어, 그 줄까지 굴리기 전에도 가로 스크롤 끝이 맞게 한다.
+      const probe = widths[key] == null ? longestRow(rows) : -1;
+      const probeNode = probe >= 0 && (probe < first || probe >= last) ? makeRow(rows[probe]) : null;
+      if (probeNode) probeNode.style.visibility = 'hidden';
+      sizer.replaceChildren(...nodes, ...checks, ...(probeNode ? [probeNode] : []));
+      fit(probeNode ? [...nodes, probeNode] : nodes);
+      probeNode?.remove();
+      widths[key] ??= 0;
+    };
+    host.addEventListener('scroll', () => requestAnimationFrame(() => host.paint()));
+    return host;
+  }
+
+  /** A·B 칸. */
   function pane(side) {
     const file = state.doc.file;
-    const rows = [];
-    let number = 1;
-    let k = 0;
-    for (const segment of file.segments) {
-      if (segment.kind === 'common') {
-        for (const line of segment.lines) rows.push(row({ text: line, number: number++, side }));
-        continue;
-      }
-      const index = k++;
-      const choice = state.choices[index];
-      const lines = segment[side];
-      const chosen = choice.order.includes(side);
-      const block = el('div', { class: 'mblock', 'data-conflict': index });
-      if (!lines.length) {
-        // 이 쪽은 그 자리를 비웠다(지웠다). 고르면 "아무것도 넣지 않음" 이다.
-        block.append(row({ text: t('(이 쪽은 이 줄들을 지웠습니다)'), side: chosen ? side : null, conflict: index, placeholder: true, onClick: () => setSide(index, side, !chosen) }));
-      }
-      lines.forEach((line, i) => {
-        block.append(row({ text: line, number: number++, side, conflict: index, check: chosen && choice[side][i], onClick: () => toggleLine(index, side, i) }));
-      });
-      // 덩어리 체크는 띠 밖 칸, 덩어리 가운데에.
-      block.append(el('span', { class: 'mblock-check' }, triCheck(sideState(index, side), () => setSide(index, side, sideState(index, side) !== 'all'), t('충돌 {n}: {side} 쪽 모두 넣기·빼기', { n: index + 1, side: side.toUpperCase() }))));
-      rows.push(block);
-    }
+    const { rows, blocks } = paneRows(file, state.choices, side);
+    const onClick = (r) => {
+      if (r.conflict < 0) return null;
+      if (r.placeholder) return () => setSide(r.conflict, side, !state.choices[r.conflict].order.includes(side));
+      return () => toggleLine(r.conflict, side, r.line);
+    };
+    // 덩어리 체크는 띠 밖 칸, 덩어리 가운데에.
+    const blockCheck = ({ conflict }) => el('span', { class: 'mblock-check' },
+      triCheck(sideState(conflict, side), () => setSide(conflict, side, sideState(conflict, side) !== 'all'), t('충돌 {n}: {side} 쪽 모두 넣기·빼기', { n: conflict + 1, side: side.toUpperCase() })));
     const [ours, theirs] = names();
     const title = side === 'a' ? sideTitle(ours, file.aLabel) : sideTitle(theirs, file.bLabel);
     return el('div', { class: `mpane pane-${side}${state.manual ? ' disabled' : ''}` },
       paneHeader(side, title, headerState(side), () => chooseAll(side), side === 'a' ? t('모든 충돌에서 A 쪽을 고릅니다.') : t('모든 충돌에서 B 쪽을 고릅니다.')),
-      el('div', { class: 'mpane-body' }, rows));
+      virtualList(side, 'mpane-body', rows, (r) => row(r, { onClick: onClick(r) }), blocks, blockCheck));
   }
 
   /** 칸 머리: 체크 · A/B 배지 · 이름. 머리 아무 곳이나 누르면 체크를 누른 것과 같다. */
@@ -189,41 +306,16 @@ export function createMergeView(container) {
       el('span', { class: 'mname', text: title, 'data-tip': title }));
   }
 
-  /** 출력: 읽기 전용 줄 목록. 고르지 않은 자리에 안내 줄, 지운 쪽을 고른 자리에 빈 자리 표시(원본 BuildOutputRows). */
+  /** 출력: 읽기 전용 줄 목록(outputRows). 직접 고치기면 글 상자. */
   function output() {
-    const file = state.doc.file;
     if (state.manual) {
-      const area = el('textarea', { class: 'moutput', spellcheck: 'false' });
+      const area = el('textarea', { class: 'moutput', spellcheck: 'false', 'data-list': 'manual' });
       area.value = state.manualText;
       area.addEventListener('input', () => { state.manualText = area.value; });
       requestAnimationFrame(() => area.focus());
       return area;
     }
-    const rows = [];
-    let number = 1;
-    let k = 0;
-    for (const segment of file.segments) {
-      if (segment.kind === 'common') {
-        for (const line of segment.lines) rows.push(row({ text: line, number: number++, gutter: false }));
-        continue;
-      }
-      const index = k++;
-      const choice = state.choices[index];
-      if (!decided(choice)) {
-        rows.push(row({ text: t('── 충돌 {n}: 위에서 A 나 B 를 고르세요 ──', { n: index + 1 }), conflict: index, placeholder: true, unresolved: true, gutter: false }));
-        continue;
-      }
-      let any = false;
-      for (const side of choice.order) {
-        segment[side].forEach((line, i) => {
-          if (!choice[side][i]) return;
-          any = true;
-          rows.push(row({ text: line, number: number++, side, conflict: index, check: true, gutter: false }));
-        });
-      }
-      if (!any) rows.push(row({ text: t('(지운 쪽을 골라 이 자리는 비웁니다)'), side: choice.order[0], conflict: index, placeholder: true, gutter: false }));
-    }
-    return el('div', { class: 'moutput-list' }, rows);
+    return virtualList('out', 'moutput-list', outputRows(state.doc.file, state.choices), (r) => row(r, { gutter: false }));
   }
 
   async function save() {
@@ -248,9 +340,12 @@ export function createMergeView(container) {
   /** 덩어리가 칸 가운데쯤 오게 몇 줄 위부터 보인다(원본 ScrollToCurrent: A·B·출력 모두). */
   function scrollToCurrent() {
     if (!state) return;
+    // 그 덩어리가 아직 그려지지 않았을 수 있으니 DOM 대신 줄 모델에서 자리를 찾는다.
     for (const host of container.querySelectorAll('.mpane-body, .moutput-list')) {
-      const target = host.querySelector(`[data-conflict="${state.current}"]`);
-      if (target) host.scrollTop = Math.max(0, target.offsetTop - host.offsetTop - ROW * 4);
+      const index = host.rows?.findIndex((r) => r.conflict === state.current) ?? -1;
+      if (index < 0) continue;
+      host.scrollTop = Math.max(0, (index - 4) * ROW);
+      host.paint();
     }
   }
 
@@ -405,7 +500,7 @@ export function createMergeView(container) {
     const left = state.choices.filter((c) => !decided(c)).length;
     const saveTip = state.manual ? t('고친 글을 파일에 쓰고 충돌 해결됨으로 표시합니다(git add).')
       : left ? t('아직 고르지 않은 충돌이 {n}개 있습니다. A 나 B 를 골라 주세요.', { n: left }) : t('출력 내용을 파일에 쓰고 충돌 해결됨으로 표시합니다(git add).');
-    const scrolls = [...container.querySelectorAll('.mpane-body, .moutput-list, .moutput')].map((n) => n.scrollTop);
+    const scrolls = new Map([...container.querySelectorAll('[data-list]')].map((n) => [n.dataset.list, [n.scrollTop, n.scrollLeft]]));
     const outputHead = el('div', { class: 'mpane-title out-title' },
       el('span', { class: 'mout-title', text: t('출력') }),
       el('span', { class: 'spacer' }),
@@ -423,7 +518,17 @@ export function createMergeView(container) {
       doc.recovered ? el('div', { class: 'merge-notice', text: t('작업 파일에 충돌 표시가 없어 git 이 기록한 양쪽 판으로 다시 보입니다. 저장하면 지금 파일을 덮어씁니다.') }) : null,
       topSplit(pane('a'), pane('b')),
       el('div', { class: 'merge-bottom' }, outputHead, output())].filter(Boolean));
-    [...container.querySelectorAll('.mpane-body, .moutput-list, .moutput')].forEach((n, i) => { n.scrollTop = scrolls[i] ?? 0; });
+    // 바뀐 줄만 다시 그리는 대신 칸을 새로 만들지만, 보이는 줄만 그리니 줄 수와 상관없이 가볍다. 스크롤 자리는 이어 간다.
+    resizer?.disconnect();
+    for (const node of container.querySelectorAll('[data-list]')) {
+      const [top, left] = scrolls.get(node.dataset.list) ?? [0, 0];
+      node.scrollTop = top;
+      node.scrollLeft = left;
+      if (node.paint) {
+        node.paint(true);
+        resizer?.observe(node);
+      }
+    }
   }
 
   return { open, close, get isOpen() { return state != null; }, get path() { return state?.path; } };

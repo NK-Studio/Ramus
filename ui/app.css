@@ -1068,9 +1068,11 @@ select.field { height: 30px; }
 .mrow.placeholder .mtx { font-family: var(--font); font-style: italic; color: var(--git-text-muted); }
 .mrow.unresolved > .mbody { background: rgba(224, 160, 48, 0.08); border-left-color: var(--git-warning); }
 .mrow.unresolved .mtx { color: var(--git-warning); }
-/* 덩어리 체크: 띠 밖 왼쪽 칸, 덩어리 가운데. */
-.mblock { position: relative; }
-.mblock-check { position: absolute; left: 3px; top: 50%; transform: translateY(-50%); }
+/* 가상 목록: 높이는 모든 줄의 높이, 그린 줄은 절대 위치. 폭은 그린 줄 중 가장 넓은 것(--row-w)에 맞춘다. */
+.mrows { position: relative; }
+.mrows > .mrow { position: absolute; left: 0; right: 0; min-width: max(100%, var(--row-w, 0px)); }
+/* 덩어리 체크: 띠 밖 왼쪽 칸, 덩어리 가운데(top 은 그릴 때 정한다). */
+.mblock-check { position: absolute; left: 3px; transform: translateY(-50%); }
 .moutput { flex: 1 1 0; min-height: 0; width: 100%; resize: none; border: 0; outline: none; padding: 6px 8px; background: var(--git-diff-bg); color: var(--git-diff-text); font-family: var(--mono); font-size: 12px; line-height: 18px; white-space: pre; tab-size: 4; }
 .ico.flip { transform: rotate(180deg); }
 /* 줄 단위로 못 고치는 충돌(바이너리·삭제): 가운데 안내와 버튼. */
