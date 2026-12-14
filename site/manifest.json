@@ -3,6 +3,28 @@
   "page": "https://ramus.a62201631.workers.dev/",
   "releases": [
     {
+      "version": "1.6.24",
+      "date": "2026-12-14",
+      "notes": "### 고침\n- 충돌이 수천 개인 파일을 병합 편집기에서 고칠 때 줄 하나를 고르거나 다음 충돌로 넘어갈 때마다 1초 넘게 멈추던 것을 고쳤습니다. 이제 A·B·출력 칸이 보이는 줄만 그려서, 충돌 6,000개 파일에서도 바로 반응합니다.",
+      "assets": {
+        "macos-arm64": {
+          "url": "https://github.com/NK-Studio/Ramus/releases/download/v1.6.24/Ramus-v1.6.24-macos-arm64.dmg",
+          "sha256": "5b67f41f9ef5c37a328b14becc9623981f05a5ff2e9dc949ab01b6fb147874a5",
+          "size": 71262299
+        },
+        "windows-x64-setup": {
+          "url": "https://github.com/NK-Studio/Ramus/releases/download/v1.6.24/Ramus-v1.6.24-windows-x64-setup.exe",
+          "sha256": "3395e1d0ef45e3446960ad28cbcfed06458d1d6e7cd662dac3413f672f63ee0f",
+          "size": 36584482
+        },
+        "windows-x64-zip": {
+          "url": "https://github.com/NK-Studio/Ramus/releases/download/v1.6.24/Ramus-v1.6.24-windows-x64.zip",
+          "sha256": "afb064ff03f27c877013ffe35f1ee16d12c159edac3cbe7c4f69e453c0f3bb40",
+          "size": 55378500
+        }
+      }
+    },
+    {
       "version": "1.6.23",
       "date": "2026-12-14",
       "notes": "### 고침\n- 레포지토리 안에 다른 worktree·저장소 폴더(예: `.claude/worktrees/…`)가 있으면 \"모두 버리기\"·\"변경 버리기\"가 \"Operation not permitted\" 로 실패하고 나머지 변경도 버리지 않던 것을 고쳤습니다. 이제 `git clean` 처럼 그 폴더는 건드리지 않고(안의 커밋 안 한 작업을 지키려고) 나머지만 버립니다.\n- 변경 목록의 트리 보기에서 레포지토리 안의 다른 worktree·저장소 폴더가 폴더 하나와 그 아래 이름 없는 `+` 파일로 보이던 것을 고쳤습니다. 이제 부모 폴더 아래에 `bi504-gpu-opt/` 처럼 한 줄로 보입니다.\n\n### 변경\n- 워크트리를 제거할 때 확인 한 번으로 늘 강제로 지우던 것(1.6.13)을 바꿨습니다. 이제 먼저 그냥 지워 보고, 커밋하지 않은 변경이 있어 git 이 거부하면 사라질 변경 수(예: \"6,059개\")를 보이며 강제로 제거할지 한 번 더 묻습니다. 변경이 많은 워크트리를 모르고 지우는 일을 막습니다.",
@@ -43,28 +65,6 @@
           "url": "https://github.com/NK-Studio/Ramus/releases/download/v1.6.21/Ramus-v1.6.21-windows-x64.zip",
           "sha256": "27108973fa0a64f72b8d70c38012f05739fe43381f188c6cc168b884e33a9cef",
           "size": 55359495
-        }
-      }
-    },
-    {
-      "version": "1.6.20",
-      "date": "2026-11-21",
-      "notes": "### 추가\n- JavaScript · TypeScript 파일도 C# 의 Unity 타입처럼 API 이름을 타입 색으로 칠합니다. JS 내장 객체(`Promise` · `Map` · `JSON`), 브라우저 API(`HTMLElement` · `URL` · `ResizeObserver` · `WebGL2RenderingContext`), TS 유틸리티 타입(`Partial` · `Record`), 전역 객체(`document` · `console`), TS 타입 자리의 기본 타입(`string` · `number`)이 해당합니다. JS·TS 키워드도 따로 두어 `value` · `event` 같은 C# 낱말을 더는 키워드로 칠하지 않습니다.",
-      "assets": {
-        "macos-arm64": {
-          "url": "https://github.com/NK-Studio/Ramus/releases/download/v1.6.20/Ramus-v1.6.20-macos-arm64.dmg",
-          "sha256": "ed248eedc769379e3007297f62dc6d5f4f0cebee3e46352a5038b1f8b0d800f7",
-          "size": 71236216
-        },
-        "windows-x64-setup": {
-          "url": "https://github.com/NK-Studio/Ramus/releases/download/v1.6.20/Ramus-v1.6.20-windows-x64-setup.exe",
-          "sha256": "23d75e40d29b1228561956639b403d503ee30823188225306e0b66ca2aeb9d12",
-          "size": 36571625
-        },
-        "windows-x64-zip": {
-          "url": "https://github.com/NK-Studio/Ramus/releases/download/v1.6.20/Ramus-v1.6.20-windows-x64.zip",
-          "sha256": "f8fb7662275fe98acf9c2d2d394eed89cf24112d13b778ac0bf6a3c155325185",
-          "size": 55356457
         }
       }
     }
