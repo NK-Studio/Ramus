@@ -1156,6 +1156,8 @@ impl AppState {
                 let empty = !dir || std::fs::read_dir(&full).map(|mut d| d.next().is_none()).unwrap_or(true);
                 Ok(json!({ "exists": full.exists(), "dir": dir, "empty": empty }))
             }
+            // 워크트리 제거를 git 이 거부했을 때, 강제로 지우면 사라질 변경 수를 묻는 대화상자에 보인다.
+            "worktreeChangeCount" => Ok(json!(self.repo()?.worktree_change_count(Args(&args).s("path")?)?)),
             "reveal" => {
                 let a: PathArg = parse(args)?;
                 reveal(&self.repo()?, &a.path).map(|_| Value::Null)

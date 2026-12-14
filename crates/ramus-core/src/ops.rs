@@ -311,6 +311,12 @@ impl Repository {
         self.git_run(&args).map(|_| ())
     }
 
+    /// 워크트리 폴더의 커밋하지 않은 변경 수(추적하지 않는 파일도 하나씩 센다). 강제 제거를 묻기 전에 무엇이 사라지는지 보인다.
+    pub fn worktree_change_count(&self, path: &str) -> Result<usize> {
+        let out = self.git_run(&["-C", path, "status", "--porcelain=v1", "-z", "--untracked-files=all"])?;
+        Ok(crate::status::parse(&out).1.len())
+    }
+
     pub fn submodules(&self) -> Result<Vec<Submodule>> {
         if !self.root().join(".gitmodules").exists() {
             return Ok(Vec::new());

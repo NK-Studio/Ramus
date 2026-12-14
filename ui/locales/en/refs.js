@@ -163,10 +163,19 @@ export default {
   '체크아웃할 참조': 'Reference to checkout',
   '새로 만들 브랜치': 'Worktree branch to create',
   '워크트리 제거': 'Remove Worktree',
-  '워크트리 {path} 를 제거할까요?\n\n그 폴더가 커밋하지 않은 변경, 추적하지 않는 파일과 함께 영구히 지워지며 되돌릴 수 없습니다. 브랜치는 그대로 남습니다.':
-    'Remove worktree {path}?\n\nThe folder is permanently deleted along with any uncommitted changes and untracked files. This cannot be undone. The branch is kept.',
+  '워크트리 {path} 를 제거할까요?\n\n그 폴더가 지워집니다. 커밋하지 않은 변경이 있으면 강제로 지울지 한 번 더 묻습니다. 브랜치는 그대로 남습니다.':
+    "Remove worktree {path}?\n\nThe folder will be deleted. If it has uncommitted changes, you'll be asked again whether to force it. The branch is kept.",
   '워크트리를 제거하는 중…': 'Removing worktree…',
   '워크트리를 제거했습니다.': 'Removed the worktree.',
+  '워크트리 강제 제거': 'Force Remove Worktree',
+  '강제 제거': 'Force Remove',
+  '워크트리를 강제로 제거하는 중…': 'Force removing worktree…',
+  '워크트리 {path} 에 커밋하지 않은 변경이 {n}개 있습니다.\n\n강제로 제거하면 이 변경이 폴더와 함께 지워지고 되살릴 수 없습니다. 남기려면 취소하고 그 워크트리에서 커밋하거나 stash 하세요.': {
+    one: 'The worktree {path} has {n} uncommitted change.\n\nForce removing deletes it along with the folder, and it can\'t be recovered. To keep it, cancel and commit or stash in that worktree.',
+    other: 'The worktree {path} has {n} uncommitted changes.\n\nForce removing deletes them along with the folder, and they can\'t be recovered. To keep them, cancel and commit or stash in that worktree.',
+  },
+  '워크트리 {path} 에 커밋하지 않은 변경이 있습니다.\n\n강제로 제거하면 이 변경이 폴더와 함께 지워지고 되살릴 수 없습니다. 남기려면 취소하고 그 워크트리에서 커밋하거나 stash 하세요.':
+    "The worktree {path} has uncommitted changes.\n\nForce removing deletes them along with the folder, and they can't be recovered. To keep them, cancel and commit or stash in that worktree.",
   "'{name}' 는 폴더가 사라진 워크트리 {path} 에 체크아웃돼 있습니다. 워크트리 목록에서 정리한 뒤 전환하세요.":
     "'{name}' is checked out in the worktree {path}, whose folder is missing. Prune it from the worktree list, then switch.",
 
@@ -229,8 +238,8 @@ export default {
   'GitHub 브랜치 링크 복사': 'Copy Link to Branch on GitHub',
   'GitHub 커밋 링크 복사': 'Copy Link to Commit on GitHub',
   '워크트리와 브랜치 제거': 'Remove Worktree and Branch',
-  "워크트리 {path} 를 제거하고 로컬 브랜치 '{name}' 도 지울까요?\n\n그 폴더가 커밋하지 않은 변경, 추적하지 않는 파일과 함께 영구히 지워지며 되돌릴 수 없습니다.":
-    "Remove the worktree {path} and delete the local branch '{name}'?\n\nThe folder is permanently deleted along with any uncommitted changes and untracked files. This cannot be undone.",
+  "워크트리 {path} 를 제거하고 로컬 브랜치 '{name}' 도 지울까요?\n\n그 폴더가 지워집니다. 커밋하지 않은 변경이 있으면 강제로 지울지 한 번 더 묻습니다.":
+    "Remove the worktree {path} and delete the local branch '{name}'?\n\nThe folder is deleted. If it has uncommitted changes, you'll be asked again whether to force it.",
   "'{name}' 에 병합": "Merge into '{name}'",
   "'{name}' 를 여기 위로 Rebase": "Rebase '{name}' onto This Branch",
   '여기서 새 브랜치…': 'New Branch Here…',

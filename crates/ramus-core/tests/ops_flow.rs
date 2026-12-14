@@ -119,7 +119,16 @@ fn remotes_worktrees_and_merge_modes() {
     assert!(list[0].current);
     assert_eq!(list[1].branch.as_deref(), Some("feat"));
     commit(&wt, "b.txt", "feat");
-    repo.remove_worktree(wt.to_str().unwrap(), false).unwrap();
+    // 커밋하지 않은 변경이 있으면 git 이 거부하고(화면이 이 원문으로 알아본다), 변경 수를 센 뒤 강제로 지운다.
+    std::fs::write(wt.join("b.txt"), "changed").unwrap();
+    std::fs::create_dir(wt.join("new")).unwrap();
+    std::fs::write(wt.join("new/one.txt"), "1").unwrap();
+    std::fs::write(wt.join("new/two.txt"), "2").unwrap();
+    let refused = repo.remove_worktree(wt.to_str().unwrap(), false).unwrap_err();
+    assert!(refused.message.contains("contains modified or untracked files"), "{}", refused.message);
+    assert_eq!(repo.worktree_change_count(wt.to_str().unwrap()).unwrap(), 3);
+    repo.remove_worktree(wt.to_str().unwrap(), true).unwrap();
+    assert!(!wt.exists());
     assert_eq!(repo.worktrees().unwrap().len(), 1);
 
     // No-FF 는 앞으로 감을 수 있어도 병합 커밋을 만든다.

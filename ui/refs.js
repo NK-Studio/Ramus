@@ -605,19 +605,44 @@ export function createRefs(ctx) {
   async function removeWorktree(w) {
     if (!(await confirmDialog({
       title: t('워크트리 제거'), glyph: 'worktree', danger: true, ok: t('삭제'),
-      message: t('워크트리 {path} 를 제거할까요?\n\n그 폴더가 커밋하지 않은 변경, 추적하지 않는 파일과 함께 영구히 지워지며 되돌릴 수 없습니다. 브랜치는 그대로 남습니다.', { path: w.path }),
+      message: t('워크트리 {path} 를 제거할까요?\n\n그 폴더가 지워집니다. 커밋하지 않은 변경이 있으면 강제로 지울지 한 번 더 묻습니다. 브랜치는 그대로 남습니다.', { path: w.path }),
     }))) return;
-    await run(t('워크트리를 제거하는 중…'), 'removeWorktree', { path: w.path, force: true }, t('워크트리를 제거했습니다.'));
+    await removeWorktreeFolder(w);
   }
 
   /** 브랜치를 체크아웃해 둔 워크트리를 지우고 그 브랜치도 지운다(한 번 묻는다). 병합되지 않았으면 deleteBranch 가 강제 삭제를 따로 묻는다. */
   async function removeWorktreeAndBranch(w, branch) {
     if (!(await confirmDialog({
       title: t('워크트리와 브랜치 제거'), glyph: 'worktree', danger: true, ok: t('삭제'),
-      message: t("워크트리 {path} 를 제거하고 로컬 브랜치 '{name}' 도 지울까요?\n\n그 폴더가 커밋하지 않은 변경, 추적하지 않는 파일과 함께 영구히 지워지며 되돌릴 수 없습니다.", { path: w.path, name: branch.name }),
+      message: t("워크트리 {path} 를 제거하고 로컬 브랜치 '{name}' 도 지울까요?\n\n그 폴더가 지워집니다. 커밋하지 않은 변경이 있으면 강제로 지울지 한 번 더 묻습니다.", { path: w.path, name: branch.name }),
     }))) return;
-    const removed = await act(t('워크트리를 제거하는 중…'), () => call('removeWorktree', { path: w.path, force: true }).then(() => true), { success: () => t('워크트리를 제거했습니다.') });
-    if (removed === true) await deleteBranch(branch, { confirmed: true });
+    if (await removeWorktreeFolder(w)) await deleteBranch(branch, { confirmed: true });
+  }
+
+  /**
+   * `worktree remove` 를 부른다. 커밋하지 않은 변경이 있어 git 이 거부하면 사라질 변경 수를 보이고 강제 제거를 한 번 더 묻는다
+   * (deleteBranch 의 강제 삭제와 같은 흐름). 지웠으면 true.
+   */
+  async function removeWorktreeFolder(w) {
+    let dirty = false;
+    const removed = await act(t('워크트리를 제거하는 중…'), () => call('removeWorktree', { path: w.path, force: false }).then(() => true), {
+      success: () => t('워크트리를 제거했습니다.'),
+      onError: (error) => {
+        // git 은 영어로 돌린다(runner.rs LANGUAGE=en): "'<path>' contains modified or untracked files, use --force to delete it".
+        if (!/contains modified or untracked files/i.test(error?.message ?? '')) return false;
+        dirty = true;
+        return true;
+      },
+    });
+    if (!dirty) return removed === true;
+    const count = await call('worktreeChangeCount', { path: w.path }).catch(() => null);
+    const message = count > 0
+      ? t('워크트리 {path} 에 커밋하지 않은 변경이 {n}개 있습니다.\n\n강제로 제거하면 이 변경이 폴더와 함께 지워지고 되살릴 수 없습니다. 남기려면 취소하고 그 워크트리에서 커밋하거나 stash 하세요.', { path: w.path, n: count.toLocaleString() })
+      : t('워크트리 {path} 에 커밋하지 않은 변경이 있습니다.\n\n강제로 제거하면 이 변경이 폴더와 함께 지워지고 되살릴 수 없습니다. 남기려면 취소하고 그 워크트리에서 커밋하거나 stash 하세요.', { path: w.path });
+    if (!(await confirmDialog({ title: t('워크트리 강제 제거'), glyph: 'worktree', danger: true, ok: t('강제 제거'), message }))) return false;
+    const forced = await act(t('워크트리를 강제로 제거하는 중…'), () => call('removeWorktree', { path: w.path, force: true }).then(() => true),
+      { success: () => t('워크트리를 제거했습니다.') });
+    return forced === true;
   }
 
   /** 브랜치를 target(지금 HEAD)까지 앞으로 감는다. 다른 워크트리에서 쓰는 브랜치면 그 워크트리의 작업 트리도 함께 옮긴다(Rust fast_forward_to). */
